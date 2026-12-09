@@ -5,11 +5,14 @@ qemu:
     version: "11.1.0"
     build: "20260811"
     source: "https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe"
-    sha512: ""
+    sha256: "f98a8aeb5f7faea9765b6dee28316c266cd179d80354a2fed8e50176f9a2e59f"
+    installer_bytes: 206615928
   linux-x64:
-    version: ""            # filled by scripts/fetch_qemu_linux.sh (Debian 13 qemu-utils)
+    version: "10.0.13"
     source: "apt:qemu-utils"
+    tested_on: "Debian 13.8 (trixie), glibc 2.41"
   termux-aarch64:
-    version: "11.1.2"
-    package: "1:11.1.2"
-    source: "termux:qemu-utils"
+    version: "11.1.4"
+    package: "1:11.1.4"
+    source: "https://packages.termux.dev/apt/termux-main"
+    sha256: "b9d1896da6945183d243715c89b480a9ad901019229d4f25254cb75c3dd5158c"

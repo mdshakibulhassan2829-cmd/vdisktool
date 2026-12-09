@@ -31,6 +31,27 @@ def format_color(fmt: str) -> str:
     return FORMAT_COLORS.get(fmt, MUTED)
 
 
+def apply_palette(app) -> None:
+    """A dark QPalette; QSS alone does not recolour every widget role."""
+    from PySide6.QtGui import QColor, QPalette
+
+    palette = QPalette()
+    palette.setColor(QPalette.Window, QColor(BG))
+    palette.setColor(QPalette.WindowText, QColor(TEXT))
+    palette.setColor(QPalette.Base, QColor(BG_ALT))
+    palette.setColor(QPalette.AlternateBase, QColor(CARD))
+    palette.setColor(QPalette.Text, QColor(TEXT))
+    palette.setColor(QPalette.Button, QColor(BG_ALT))
+    palette.setColor(QPalette.ButtonText, QColor(TEXT))
+    palette.setColor(QPalette.ToolTipBase, QColor(CARD))
+    palette.setColor(QPalette.ToolTipText, QColor(TEXT))
+    palette.setColor(QPalette.Highlight, QColor(ACCENT))
+    palette.setColor(QPalette.HighlightedText, QColor("#0B0D12"))
+    palette.setColor(QPalette.PlaceholderText, QColor(MUTED))
+    palette.setColor(QPalette.Link, QColor(ACCENT))
+    app.setPalette(palette)
+
+
 def stylesheet() -> str:
     return f"""
     QWidget {{
@@ -81,9 +102,12 @@ def stylesheet() -> str:
         background: {BG_ALT};
         border: 1px solid {BORDER};
         border-radius: 9px;
-        padding: 7px 10px;
+        padding: 6px 10px;
+        color: {TEXT};
         selection-background-color: {ACCENT};
+        selection-color: #0B0D12;
     }}
+    QComboBox {{ min-width: 120px; min-height: 24px; padding: 4px 10px; }}
     QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{
         border: 1px solid {ACCENT};
     }}
@@ -92,9 +116,11 @@ def stylesheet() -> str:
     QComboBox::drop-down {{ border: none; width: 24px; }}
     QComboBox QAbstractItemView {{
         background: {CARD};
+        color: {TEXT};
         border: 1px solid {BORDER};
         border-radius: 8px;
         selection-background-color: {ACCENT_DIM};
+        selection-color: {TEXT};
         padding: 4px;
     }}
 

@@ -47,10 +47,17 @@ class LogLine(Message):
 
 
 class Finished(Message):
-    def __init__(self, ok: bool, message: str, elapsed: float = 0.0) -> None:
+    def __init__(
+        self,
+        ok: bool,
+        message: str,
+        elapsed: float = 0.0,
+        cancelled: bool = False,
+    ) -> None:
         self.ok = ok
         self.message = message
         self.elapsed = elapsed
+        self.cancelled = cancelled
         super().__init__()
 
 
@@ -68,7 +75,13 @@ Label.section { text-style: bold; color: $accent; margin-top: 1; }
 #status { width: auto; padding: 0 1; content-align: left middle; }
 #log { height: 12; border: round $secondary; margin: 0 1; }
 Input { margin-bottom: 1; }
+#log { scrollbar-size-vertical: 1; scrollbar-color: $accent $surface; }
 """
+
+
+def _blank(value: object) -> bool:
+    """Select.NULL / Select.BLANK, whichever this Textual version uses."""
+    return value is Select.NULL or value is Select.BLANK
 
 
 class VDiskToolTUI(App):
@@ -86,7 +99,7 @@ class VDiskToolTUI(App):
         super().__init__()
         self.start_path = start_path
         self._cancel = threading.Event()
-        self._running = False
+        self._converting = False
         self.context = None
         self.qemu_error: str | None = None
 
@@ -101,7 +114,7 @@ class VDiskToolTUI(App):
                     yield Button("Inspect", id="inspect", variant="primary")
                 yield Static("No image loaded.", id="info")
                 yield Label("Log", classes="section")
-                yield RichLog(id="log", wrap=True, highlight=False)
+                yield RichLog(id="log", wrap=True, min_width=20, highlight=False)
 
             with VerticalScroll(id="pane-right"):
                 yield Label("Target", classes="section")
@@ -160,17 +173,23 @@ class VDiskToolTUI(App):
     def _suggest_output(self) -> None:
         source = self.query_one("#source", Input).value.strip()
         fmt = self.query_one("#format", Select).value
-        if not source or fmt is Select.BLANK:
+        if not source or _blank(fmt):
             return
         ext = self._format_ext(str(fmt))
         if not ext:
             return
         src = Path(source)
-        self.query_one("#output", Input).value = str(src.with_suffix(ext).with_name(src.stem + ext))
+        candidate = src.with_name(src.stem + ext)
+        try:
+            if candidate.resolve() == src.resolve():
+                candidate = src.with_name(f"{src.stem}_converted{ext}")
+        except OSError:
+            pass
+        self.query_one("#output", Input).value = str(candidate)
 
     # ------------------------------------------------------------------ events
     def on_select_changed(self, event: Select.Changed) -> None:
-        if event.select.id == "preset" and event.value is not Select.BLANK:
+        if event.select.id == "preset" and not _blank(event.value):
             preset = presets_mod.PRESET_BY_ID.get(str(event.value))
             if preset:
                 self.query_one("#format", Select).value = preset.format
@@ -197,7 +216,7 @@ class VDiskToolTUI(App):
         self._convert()
 
     def action_cancel(self) -> None:
-        if self._running:
+        if self._converting:
             self._cancel.set()
             self._status("cancelling...")
 
@@ -235,26 +254,27 @@ class VDiskToolTUI(App):
             self._log(f"warning: {warning}")
 
         fmt = info.format if info.format in registry.FORMAT_BY_ID else None
-        if fmt:
+        if fmt and registry.FORMAT_BY_ID[fmt].can_write:
             select = self.query_one("#format", Select)
-            if select.value is Select.BLANK:
+            if _blank(select.value):
                 select.value = fmt
         self._suggest_output()
 
     def _convert(self) -> None:
-        if self._running or self.context is None:
+        if self._converting or self.context is None:
             return
         source = Path(self.query_one("#source", Input).value.strip())
-        target = Path(self.query_one("#output", Input).value.strip())
+        target_text = self.query_one("#output", Input).value.strip()
+        target = Path(target_text)
         fmt = self.query_one("#format", Select).value
 
         if not source.is_file():
             self._log(f"ERROR: source does not exist: {source}")
             return
-        if fmt is Select.BLANK:
+        if _blank(fmt):
             self._log("ERROR: choose an output format")
             return
-        if not str(target):
+        if not target_text:
             self._log("ERROR: choose an output file")
             return
         if target.exists():
@@ -285,7 +305,7 @@ class VDiskToolTUI(App):
             total = None
 
         self._cancel.clear()
-        self._running = True
+        self._converting = True
         self.query_one("#progress", ProgressBar).update(progress=0, total=100)
         self.query_one("#convert", Button).disabled = True
         self._status("starting...")
@@ -310,7 +330,10 @@ class VDiskToolTUI(App):
         except Exception as exc:  # noqa: BLE001
             self.post_message(Finished(False, f"unexpected error: {exc}"))
             return
-        self.post_message(Finished(not result.cancelled, str(result.target), result.elapsed))
+        if result.cancelled:
+            self.post_message(Finished(False, str(result.target), result.elapsed, cancelled=True))
+            return
+        self.post_message(Finished(True, str(result.target), result.elapsed))
 
     # ------------------------------------------------------------------ messages
     def on_tick(self, message: Tick) -> None:
@@ -323,13 +346,17 @@ class VDiskToolTUI(App):
         self._log(message.text)
 
     def on_finished(self, message: Finished) -> None:
-        self._running = False
+        self._converting = False
         self.query_one("#convert", Button).disabled = False
         if message.ok:
             self.query_one("#progress", ProgressBar).update(progress=100)
             self._status("done")
             self._log(f"OK: wrote {message.message} in {human_duration(message.elapsed)}")
             self.notify("Conversion complete", severity="information")
+        elif message.cancelled:
+            self._status("cancelled")
+            self._log("cancelled by user")
+            self.notify("Conversion cancelled", severity="warning")
         else:
             self._status("failed")
             self._log(f"FAILED: {message.message}")

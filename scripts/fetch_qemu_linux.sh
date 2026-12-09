@@ -37,4 +37,12 @@ else
 fi
 
 LD_LIBRARY_PATH="$DEST/lib" "$DEST/bin/qemu-img" --version | head -n 1 | tee "$DEST/VERSION.txt"
+
+ACTUAL_VER="$(LD_LIBRARY_PATH="$DEST/lib" "$DEST/bin/qemu-img" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+PIN="$(awk '/^  linux-x64:/{f=1} f && /^    version:/{gsub(/[" ]/,"",$2); print $2; exit}' "$ROOT/vendor/VERSIONS.yaml")"
+if [ -n "$PIN" ] && [ "$PIN" != "$ACTUAL_VER" ]; then
+    echo "warning: staged qemu-img is $ACTUAL_VER but vendor/VERSIONS.yaml pins $PIN" >&2
+    echo "         update the pin after testing this build, or pin qemu-utils in the image." >&2
+fi
+
 echo "staged into $DEST"

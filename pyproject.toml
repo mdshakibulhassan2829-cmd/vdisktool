@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gui = ["PySide6>=6.6"]
+gui = ["PySide6-Essentials>=6.6"]
 dev = ["pytest>=8", "nuitka>=2.0"]
 
 [project.scripts]

@@ -76,8 +76,8 @@ def test_empty_values_are_dropped():
         target_format="qcow2",
         options={"compat": "1.1", "cluster_size": "", "preallocation": None},
     )
-    options = effective_options(spec)
-    assert options == {"compat": "1.1"}
+    argv = build_argv(make_context(), spec)
+    assert argv[argv.index("-o") + 1] == "compat=1.1"
 
 
 def test_same_source_and_target_rejected():

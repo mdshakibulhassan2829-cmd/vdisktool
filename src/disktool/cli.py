@@ -11,7 +11,7 @@ from . import APP_NAME, __version__
 from .core import presets as presets_mod
 from .core import registry
 from .core.convert import ConvertSpec, run_convert
-from .core.errors import DisktoolError, QemuNotFound
+from .core.errors import ConversionCancelled, DisktoolError, QemuNotFound
 from .core.locate import diagnostics, locate
 from .core.probe import probe
 from .core.sizes import human_duration, human_rate, human_size
@@ -132,6 +132,10 @@ def _cmd_convert(args) -> int:
             cancel=cancel,
             total_bytes=source_info.actual_size or source_info.virtual_size,
         )
+    except ConversionCancelled:
+        sys.stderr.write("\r" + " " * 60 + "\r")
+        print("cancelled")
+        return 130
     except KeyboardInterrupt:
         cancel.set()
         print("\ncancelled")

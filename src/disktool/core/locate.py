@@ -150,6 +150,14 @@ def locate(override: str | Path | None = None) -> QemuContext:
             return context
         raise QemuNotFound(f"Configured qemu-img is not usable: {explicit}", failures)
 
+    if plat.is_termux():
+        # On Termux the packaged qemu-img matches the Android prefix exactly and
+        # is refreshed by `pkg upgrade`; prefer it over our cross-built copy.
+        for candidate in _known_paths():
+            context = consider(candidate, candidate.parent, None, "known")
+            if context:
+                return context
+
     exe, bin_dir, lib_dir, source = _bundled_candidate()
     context = consider(exe, bin_dir, lib_dir, source)
     if context:

@@ -20,29 +20,33 @@ jobs:
           .venv\Scripts\python.exe -m pip install -e ".[gui,dev]"
       - name: Fetch QEMU
         run: powershell -ExecutionPolicy Bypass -File scripts/fetch_qemu_win.ps1
-      - name: Selftest
+      - name: Test
         run: |
           $env:PYTHONPATH="src"
+          $env:QT_QPA_PLATFORM="offscreen"
+          .venv\Scripts\python.exe -m pytest -q
           .venv\Scripts\python.exe -m disktool selftest
       - name: Build
-        run: powershell -ExecutionPolicy Bypass -File build/build_win.ps1
+        run: powershell -ExecutionPolicy Bypass -File build/build_win.ps1 -Zip
       - name: Package
         run: |
-          Compress-Archive -Path "dist/launcher.dist/*" -DestinationPath "VDiskTool-win-x64.zip" -Force
+          if (-not (Test-Path "dist/VDiskTool-win-x64.zip")) { throw "archive missing" }
       - uses: actions/upload-artifact@v4
         with:
           name: VDiskTool-win-x64
-          path: VDiskTool-win-x64.zip
+          path: dist/VDiskTool-win-x64.zip
 
   linux:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    container: debian:trixie
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - name: System deps
-        run: sudo apt-get update && sudo apt-get install -y qemu-utils patchelf dpkg-dev
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3 python3-venv python3-pip qemu-utils patchelf dpkg-dev \
+            build-essential gcc git ca-certificates
       - name: Create venv and install
         run: |
           python3 -m venv .venv
@@ -50,9 +54,11 @@ jobs:
           .venv/bin/python -m pip install -e ".[gui,dev]"
       - name: Fetch QEMU
         run: bash scripts/fetch_qemu_linux.sh
-      - name: Selftest
+      - name: Test
         run: |
           export PYTHONPATH=src
+          export QT_QPA_PLATFORM=offscreen
+          .venv/bin/python -m pytest -q
           .venv/bin/python -m disktool selftest
       - name: Build and package .deb
         run: bash build/build_linux.sh
@@ -62,17 +68,17 @@ jobs:
           path: dist/*.deb
 
   termux:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble Termux sources bundle
-        run: |
-          set -euo pipefail
-          mkdir -p out/app
-          cp -r src/disktool out/app/
-          cp -r tests scripts README.md THIRD_PARTY_NOTICES.md LICENSES out/ || true
-          tar -czf VDiskTool-termux-aarch64.tar.gz -C out .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: System deps
+        run: sudo apt-get update && sudo apt-get install -y binutils
+      - name: Build Termux archive
+        run: bash build/build_termux.sh
       - uses: actions/upload-artifact@v4
         with:
           name: VDiskTool-termux-aarch64
-          path: VDiskTool-termux-aarch64.tar.gz
+          path: dist/VDiskTool-termux-aarch64.tar.gz

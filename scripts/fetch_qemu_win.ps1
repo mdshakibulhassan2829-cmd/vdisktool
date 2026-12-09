@@ -5,8 +5,8 @@
 
 .DESCRIPTION
   Downloads the weilnetz QEMU installer, extracts it (7-Zip if available, else a
-  silent install into %TEMP%), then copies qemu-img.exe and every DLL next to it
-  into vendor/qemu/win-x64/bin. No system-wide install is required.
+  silent install into %TEMP%), then copies qemu-img.exe and the DLLs it actually
+  imports into vendor/qemu/win-x64/bin. No system-wide install is required.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts/fetch_qemu_win.ps1
@@ -25,6 +25,19 @@ $cache = Join-Path $env:TEMP "qemu-w64-setup-$Build.exe"
 $extract = Join-Path $env:TEMP "qemu-extract-$Build"
 $url = "https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-$Build.exe"
 
+# Expected SHA-256 of the installer, from the pin file (may be empty).
+$expectedSha = ""
+$versionsFile = Join-Path $root "vendor\VERSIONS.yaml"
+if (Test-Path $versionsFile) {
+    $text = Get-Content $versionsFile -Raw
+    $match = [regex]::Match($text, '(?ms)^  win-x64:.*?^\s+sha256:\s*"([0-9a-fA-F]+)"')
+    if ($match.Success) { $expectedSha = $match.Groups[1].Value.ToLowerInvariant() }
+}
+
+function Get-Sha256([string]$path) {
+    return (Get-FileHash -Algorithm SHA256 -Path $path).Hash.ToLowerInvariant()
+}
+
 function Test-Qemu([string]$path) {
     if (-not (Test-Path $path)) { return $false }
     try { & $path --version | Out-Null; return $true } catch { return $false }
@@ -36,10 +49,25 @@ if ((Test-Qemu (Join-Path $bin "qemu-img.exe")) -and -not $Force) {
     exit 0
 }
 
-if (-not (Test-Path $cache) -or $Force) {
+if ((Test-Path $cache) -and $expectedSha) {
+    $actualSha = Get-Sha256 $cache
+    if ($actualSha -ne $expectedSha) {
+        Write-Host "cached installer does not match the pinned sha256; removing it"
+        Remove-Item -Force $cache
+    }
+}
+
+if (-not (Test-Path $cache)) {
     Write-Host "downloading $url"
     & curl.exe -L --retry 3 --retry-delay 2 -o $cache $url
     if ($LASTEXITCODE -ne 0) { throw "download failed with exit code $LASTEXITCODE" }
+    if ($expectedSha) {
+        $actualSha = Get-Sha256 $cache
+        if ($actualSha -ne $expectedSha) {
+            Remove-Item -Force $cache
+            throw "installer sha256 mismatch: got $actualSha, expected $expectedSha"
+        }
+    }
 }
 
 if (Test-Path $extract) { Remove-Item -Recurse -Force $extract }
@@ -66,7 +94,31 @@ New-Item -ItemType Directory -Force -Path $bin | Out-Null
 Copy-Item $qemuImg.FullName $bin -Force
 Get-ChildItem -Path $qemuImg.Directory -Filter *.dll | Copy-Item -Destination $bin -Force
 
+# The installer bundles DLLs for the whole QEMU suite. Keep only what
+# qemu-img actually imports so the portable archive stays ~25 MB, not ~150 MB.
+$keepFile = Join-Path $root "scripts\qemu-win-dlls.txt"
+if (Test-Path $keepFile) {
+    $keep = Get-Content $keepFile |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith("#") }
+    $keepSet = [System.Collections.Generic.HashSet[string]]::new(
+        [StringComparer]::OrdinalIgnoreCase)
+    foreach ($name in $keep) { [void]$keepSet.Add($name) }
+    foreach ($dll in Get-ChildItem -Path $bin -Filter *.dll) {
+        if (-not $keepSet.Contains($dll.Name)) {
+            Remove-Item $dll.FullName -Force
+        }
+    }
+    foreach ($name in $keep) {
+        if (-not (Test-Path (Join-Path $bin $name))) {
+            throw "required qemu-img DLL is missing after staging: $name"
+        }
+    }
+    Write-Host "kept $($keep.Count) qemu-img DLLs"
+}
+
 $version = (& (Join-Path $bin "qemu-img.exe") --version | Select-Object -First 1)
+if ($LASTEXITCODE -ne 0) { throw "staged qemu-img.exe does not start (exit $LASTEXITCODE)" }
 Set-Content -Path (Join-Path $dest "VERSION.txt") -Value "$version`nbuild=$Build`nurl=$url"
 
 Write-Host "staged: $version"

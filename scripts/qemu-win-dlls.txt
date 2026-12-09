@@ -1,0 +1,38 @@
+# DLLs required by vendor/qemu/win-x64/bin/qemu-img.exe.
+#
+# This is the transitive import closure of qemu-img.exe from the pinned
+# QEMU 11.1.0 w64 build. The installer ships ~150 MB of DLLs for the full
+# QEMU suite (Qt, GTK, SDL, codecs); qemu-img needs only these.
+#
+# Verified with a raw -> qcow2(zstd) -> vmdk(streamOptimized) -> vdi ->
+# vhdx -> raw round trip plus `check` and `compare`.
+#
+# If QEMU is updated, re-derive the list (e.g. with pefile or `dumpbin
+# /dependents` recursively) and re-run `vdisktool selftest` before release.
+libbrotlicommon.dll
+libbrotlidec.dll
+libbrotlienc.dll
+libbz2-1.dll
+libcrypto-3-x64.dll
+libcurl-4.dll
+libffi-8.dll
+libglib-2.0-0.dll
+libgmp-10.dll
+libgnutls-30.dll
+libhogweed-7.dll
+libiconv-2.dll
+libidn2-0.dll
+libintl-8.dll
+libnettle-9.dll
+libnfs-16.dll
+libp11-kit-0.dll
+libpcre2-8-0.dll
+libpsl-5.dll
+libssh.dll
+libssh2-1.dll
+libssp-0.dll
+libtasn1-6.dll
+libunistring-5.dll
+libwinpthread-1.dll
+libzstd.dll
+zlib1.dll

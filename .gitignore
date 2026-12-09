@@ -8,15 +8,18 @@ __pycache__/
 htmlcov/
 
 # Build output
-build/
 dist/
 *.build/
 *.dist/
 *.onefile-build/
+build/deb/
 
-# Vendored binaries are fetched, not committed
+# Vendored binaries and wheels are fetched, not committed
 vendor/qemu/*/bin/
 vendor/qemu/*/lib/
+vendor/qemu/*/VERSION.txt
+vendor/wheels/
+.cache/
 !vendor/qemu/**/.gitkeep
 
 # Local scratch

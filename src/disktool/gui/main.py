@@ -286,6 +286,7 @@ class MainWindow(QMainWindow):
         self.options_group = QGroupBox("Advanced options")
         self.options_form = QFormLayout(self.options_group)
         self.options_form.setLabelAlignment(Qt.AlignLeft)
+        self.options_form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.options_form.setContentsMargins(14, 8, 14, 12)
         layout.addWidget(self.options_group)
 
@@ -453,7 +454,13 @@ class MainWindow(QMainWindow):
             return
         ext = registry.get_format(self._current_format()).ext
         src = Path(source)
-        self.output_edit.setText(str(src.with_name(src.stem + ext)))
+        candidate = src.with_name(src.stem + ext)
+        try:
+            if candidate.resolve() == src.resolve():
+                candidate = src.with_name(f"{src.stem}_converted{ext}")
+        except OSError:
+            pass
+        self.output_edit.setText(str(candidate))
 
     def _pick_output(self) -> None:
         ext = registry.get_format(self._current_format()).ext
@@ -609,7 +616,9 @@ def run_gui(argv: list[str] | None = None) -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_NAME)
     app.setOrganizationName(APP_NAME)
+    app.setStyle("Fusion")
     app.setWindowIcon(_make_icon())
+    theme.apply_palette(app)
     app.setStyleSheet(theme.stylesheet())
 
     paths = [arg for arg in (argv or []) if not arg.startswith("-")]
