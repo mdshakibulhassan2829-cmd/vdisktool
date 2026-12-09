@@ -14,46 +14,26 @@ def creation_flags() -> int:
     return _CREATE_NO_WINDOW
 
 
-def _startupinfo() -> subprocess.STARTUPINFO | None:
-    """Explicit std handles so a no-console GUI parent never leaks invalid handles.
-
-    When VDiskTool.exe is launched from Explorer (no console), the process has
-    no valid stdin/stdout/stderr. Without STARTF_USESTDHANDLES, CreateProcess
-    lets the child inherit those invalid handles and qemu-img can fail to start
-    with ERROR_INVALID_HANDLE (WinError 6). By wiring DEVNULL pipes we give
-    every child a valid, disposable handle set.
-    """
-    if sys.platform != "win32":
-        return None
-    null = subprocess.DEVNULL
-    info = subprocess.STARTUPINFO()
-    info.dwFlags |= subprocess.STARTF_USESTDHANDLES
-    info.hStdInput = null
-    info.hStdOutput = null
-    info.hStdError = null
-    return info
-
-
 def run_capture(ctx: QemuContext, args: list[str], timeout: float = 300) -> subprocess.CompletedProcess:
-    kwargs: dict[str, object] = {
-        "capture_output": True,
-        "text": True,
-        "env": ctx.env,
-        "timeout": timeout,
-        "creationflags": _CREATE_NO_WINDOW,
-    }
-    startupinfo = _startupinfo()
-    if startupinfo is not None:
-        kwargs["startupinfo"] = startupinfo
-    try:
-        return subprocess.run([str(ctx.binary), *args], **kwargs)  # type: ignore[arg-type]
-    except OSError:
-        # Retry once without the explicit startupinfo in case a restricted
-        # environment rejects STARTF_USESTDHANDLES.
-        if startupinfo is not None:
-            kwargs.pop("startupinfo")
-            return subprocess.run([str(ctx.binary), *args], **kwargs)  # type: ignore[arg-type]
-        raise
+    """Run qemu-img capturing stdout/stderr.
+
+    On Windows the parent may be a GUI process (launched from Explorer) with
+    no console and therefore invalid standard handles. Letting qemu-img
+    inherit those invalid handles makes CreateProcess fail with
+    ERROR_INVALID_HANDLE (WinError 6). Passing `stdin=DEVNULL` makes Python
+    open the real NUL device and wire up valid handles for every std stream,
+    so the child always starts regardless of the parent's handle state.
+    """
+    return subprocess.run(
+        [str(ctx.binary), *args],
+        stdin=subprocess.DEVNULL,   # a real NUL handle, never an inherited one
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=ctx.env,
+        timeout=timeout,
+        creationflags=_CREATE_NO_WINDOW,
+    )
 
 
 def output_of(proc: subprocess.CompletedProcess) -> str:
