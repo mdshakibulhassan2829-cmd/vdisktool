@@ -25,12 +25,13 @@ param(
 $ErrorActionPreference = "Stop"
 
 $here = Split-Path -Parent $PSCommandPath
+$parent = Split-Path -Parent $here
 if (Test-Path (Join-Path $here "VDiskTool.exe")) {
     # installed layout: <extracted>/setup.ps1  (also run via setup.bat)
     $root = $here
-} elseif (Test-Path (Join-Path $here "src")) {
-    # developer layout: scripts/setup_qemu_win.ps1 -> repo root
-    $root = Split-Path -Parent $here
+} elseif ((Test-Path (Join-Path $parent "src")) -and (Test-Path (Join-Path $parent "vendor\VERSIONS.yaml"))) {
+    # developer/CI layout: scripts/setup_qemu_win.ps1 -> repo root
+    $root = $parent
 } else {
     throw "run this from the VDiskTool folder (next to VDiskTool.exe)"
 }

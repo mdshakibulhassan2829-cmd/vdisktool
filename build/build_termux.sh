@@ -17,7 +17,7 @@ STAGE="$ROOT/dist/termux/$NAME"
 echo "== VDiskTool $VERSION :: Termux archive =="
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE"
+mkdir -p "$STAGE/vendor"
 
 cp -a src "$STAGE/src"
 cp -a vendor/VERSIONS.yaml "$STAGE/vendor/VERSIONS.yaml"
