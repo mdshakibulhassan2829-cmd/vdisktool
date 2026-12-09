@@ -1,0 +1,78 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Create venv and install
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --upgrade pip
+          .venv\Scripts\python.exe -m pip install -e ".[gui,dev]"
+      - name: Fetch QEMU
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch_qemu_win.ps1
+      - name: Selftest
+        run: |
+          $env:PYTHONPATH="src"
+          .venv\Scripts\python.exe -m disktool selftest
+      - name: Build
+        run: powershell -ExecutionPolicy Bypass -File build/build_win.ps1
+      - name: Package
+        run: |
+          Compress-Archive -Path "dist/launcher.dist/*" -DestinationPath "VDiskTool-win-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VDiskTool-win-x64
+          path: VDiskTool-win-x64.zip
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: System deps
+        run: sudo apt-get update && sudo apt-get install -y qemu-utils patchelf dpkg-dev
+      - name: Create venv and install
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/python -m pip install -e ".[gui,dev]"
+      - name: Fetch QEMU
+        run: bash scripts/fetch_qemu_linux.sh
+      - name: Selftest
+        run: |
+          export PYTHONPATH=src
+          .venv/bin/python -m disktool selftest
+      - name: Build and package .deb
+        run: bash build/build_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VDiskTool-linux-x64
+          path: dist/*.deb
+
+  termux:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble Termux sources bundle
+        run: |
+          set -euo pipefail
+          mkdir -p out/app
+          cp -r src/disktool out/app/
+          cp -r tests scripts README.md THIRD_PARTY_NOTICES.md LICENSES out/ || true
+          tar -czf VDiskTool-termux-aarch64.tar.gz -C out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VDiskTool-termux-aarch64
+          path: VDiskTool-termux-aarch64.tar.gz

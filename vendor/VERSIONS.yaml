@@ -1,0 +1,15 @@
+# Pinned external dependencies.
+# Update only together with a passing `vdisktool --selftest` on that platform.
+qemu:
+  win-x64:
+    version: "11.1.0"
+    build: "20260811"
+    source: "https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe"
+    sha512: ""
+  linux-x64:
+    version: ""            # filled by scripts/fetch_qemu_linux.sh (Debian 13 qemu-utils)
+    source: "apt:qemu-utils"
+  termux-aarch64:
+    version: "11.1.2"
+    package: "1:11.1.2"
+    source: "termux:qemu-utils"
