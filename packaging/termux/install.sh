@@ -1,6 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Install VDiskTool inside Termux. Run this from the extracted archive:
 #   bash install.sh
+# Requires pkg/apt network access; it installs qemu-utils and the Python
+# dependencies from the Termux repositories (nothing is bundled).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,24 +16,12 @@ fi
 
 echo "== VDiskTool :: Termux installer =="
 
-if ! command -v python >/dev/null 2>&1; then
-    echo "installing Python..."
-    pkg install -y python
-fi
+echo "installing system dependencies (python, qemu-utils)..."
+pkg install -y python qemu-utils
 
-echo "installing Python dependencies from the bundled wheels..."
-python -m pip install --disable-pip-version-check --no-index \
-    --find-links "$HERE/vendor/wheels" --upgrade \
+echo "installing Python dependencies..."
+python -m pip install --disable-pip-version-check --upgrade \
     textual rich platformdirs
-
-QEMU="$HERE/vendor/qemu/termux-aarch64/bin/qemu-img"
-QEMU_LIB="$HERE/vendor/qemu/termux-aarch64/lib"
-if [ -x "$QEMU" ] && LD_LIBRARY_PATH="$QEMU_LIB" "$QEMU" --version >/dev/null 2>&1; then
-    echo "bundled qemu-img works."
-else
-    echo "bundled qemu-img is not usable here; installing Termux qemu-utils..."
-    pkg install -y qemu-utils
-fi
 
 LAUNCHER="$PREFIX/bin/vdisktool"
 cat > "$LAUNCHER" <<EOF

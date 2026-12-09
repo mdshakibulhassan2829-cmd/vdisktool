@@ -86,6 +86,8 @@ def _bundled_candidate() -> tuple[Path, Path, Path | None, str]:
     base = qemu_vendor_dir()
     bin_dir = base / "bin"
     lib_dir = base / "lib"
+    # "bundled" = shipped inside the app folder. On Windows this is populated
+    # by setup.bat; on older bundles it was committed. Same location either way.
     return bin_dir / EXE_NAME, bin_dir, (lib_dir if lib_dir.is_dir() else None), "bundled"
 
 
@@ -108,13 +110,27 @@ def _known_paths():
             yield Path(path)
 
 
+def _setup_help() -> str:
+    if plat.is_windows():
+        return (
+            "Windows: run setup.bat once in the VDiskTool folder to download\n"
+            "the pinned qemu-img (needs internet), or add a manual QEMU install\n"
+            "to PATH (https://qemu.weilnetz.de/w64/)."
+        )
+    if plat.is_termux():
+        return "Termux: run  pkg install qemu-utils python  then try again."
+    return (
+        "Linux: install qemu-utils, e.g.  sudo apt install qemu-utils  (Debian/Ubuntu)\n"
+        "  or  sudo dnf install qemu-img  (Fedora)  /  sudo pacman -S qemu-img  (Arch)."
+    )
+
+
 def _not_found_message() -> str:
     expected = qemu_vendor_dir()
     lines = [
         "qemu-img was not found.",
-        f"Bundled location checked: {expected}",
-        "Either run the dependency fetch script for this platform,",
-        "or install qemu-utils so qemu-img is on PATH.",
+        f"Checked location: {expected}",
+        _setup_help(),
     ]
     return "\n".join(lines)
 

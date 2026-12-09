@@ -1,3 +1,0 @@
-qemu-img version 11.1.0 (v11.1.0-12130-ge470268ff4)
-build=20260811
-url=https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe

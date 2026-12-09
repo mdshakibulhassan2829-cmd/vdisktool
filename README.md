@@ -2,8 +2,12 @@
 
 Portable virtual disk image converter built on `qemu-img`. One core, three
 frontends: a Qt GUI, a terminal UI that also works on Android/Termux, and a
-scriptable CLI. Every release ships its own `qemu-img`; users do not install
-QEMU themselves.
+scriptable CLI.
+
+VDiskTool **does not bundle QEMU**. It uses the `qemu-img` that is already
+available on your system or installable with one command — see
+[Dependencies](#dependencies). The release builds only package the VDiskTool
+binary and its Python/Qt runtime.
 
 ```
 convert   raw → qcow2 → vmdk → vhdx → vdi → raw
@@ -21,7 +25,7 @@ verify    qemu-img check (structure) and qemu-img compare (content)
 
 | Platform | UI | Artifact |
 |---|---|---|
-| Windows 10/11 x64 | GUI + TUI + CLI | `VDiskTool-win-x64.zip` (self-contained) |
+| Windows 10/11 x64 | GUI + TUI + CLI | `VDiskTool-win-x64.zip` |
 | Linux x64 | GUI + TUI + CLI | `vdisktool_<ver>_amd64.deb` (glibc ≥ 2.38) |
 | Termux, Android aarch64 | TUI + CLI | `VDiskTool-termux-aarch64.tar.gz` |
 
@@ -30,13 +34,31 @@ GUI. Everything else shares the same `disktool.core` package, so presets,
 format metadata, progress reporting and error handling are identical across
 frontends.
 
+## Dependencies
+
+The only external dependency is `qemu-img` (from QEMU). Install it first, or
+let the app's error message point you here.
+
+| Platform | Install qemu-img |
+|---|---|
+| **Windows** | Run `setup.bat` once in the extracted folder (downloads the pinned QEMU 11.1.0 for you). Or install [QEMU for Windows](https://qemu.weilnetz.de/w64/) manually and add its `bin` to `PATH`. |
+| **Debian / Ubuntu** | `sudo apt install qemu-utils` (installed automatically by the `.deb`) |
+| **Fedora / RHEL** | `sudo dnf install qemu-img` |
+| **Arch** | `sudo pacman -S qemu` |
+| **Termux** | `pkg install qemu-utils` (done automatically by `install.sh`) |
+
+`vdisktool doctor` checks that `qemu-img` is reachable and prints the exact
+command to install it if not. See also
+[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) for the full per-platform guide.
+
 ## Install
 
 ### Windows
 
 1. Extract `VDiskTool-win-x64.zip` to a folder of your choice.
-2. Run `VDiskTool.exe` for the GUI.
-3. From a terminal in that folder:
+2. Double-click **`setup.bat`** once — it downloads and stages the pinned
+   `qemu-img` (needs internet on first run only).
+3. Run `VDiskTool.exe` for the GUI, or from a terminal in that folder:
 
 ```powershell
 .\VDiskTool.exe tui
@@ -44,7 +66,7 @@ frontends.
 .\VDiskTool.exe convert .\disk.qcow2 .\disk.vdi --preset virtualbox
 ```
 
-No Python, Qt or QEMU installation is required.
+No Python or Qt installation is required.
 
 ### Linux (Debian 13 / Ubuntu 24.04 or newer)
 
@@ -55,9 +77,8 @@ vdisktool tui        # terminal UI
 vdisktool doctor     # environment check
 ```
 
-The bundle contains a `qemu-img` built for glibc 2.38+. On an older
-distribution run from source instead (see [Building](#building-from-source))
-with the distribution's `qemu-utils` on `PATH`.
+The package `Depends: qemu-utils`, so apt installs `qemu-img` for you. On an
+older distribution run from source instead (see [Building](#building-from-source)).
 
 ### Termux (Android aarch64)
 
@@ -68,10 +89,9 @@ bash ~/apps/VDiskTool-termux-aarch64/install.sh
 vdisktool
 ```
 
-The installer uses `pkg install python` when needed, installs the bundled
-pure-Python wheels offline, and uses the bundled aarch64 `qemu-img`. If that
-binary cannot run on a particular device it falls back to `pkg install
-qemu-utils`; a system `qemu-img` under `$PREFIX/bin` always takes precedence.
+`install.sh` runs `pkg install python qemu-utils` and `pip install textual
+rich platformdirs`, then creates the `vdisktool` launcher. Nothing is bundled;
+everything comes from the Termux repositories.
 
 ## CLI
 
@@ -133,7 +153,7 @@ Resolution order:
 
 1. `--qemu-img` / `VDISKTOOL_QEMU_IMG` / `QEMU_IMG`
 2. Termux only: `$PREFIX/bin/qemu-img`
-3. Bundled `vendor/qemu/<platform>/bin/`
+3. Windows setup.bat staging: `vendor/qemu/win-x64/bin/`
 4. `PATH`
 5. Well-known install locations
 
@@ -141,34 +161,19 @@ Resolution order:
 libraries are injected through `LD_LIBRARY_PATH` (Linux/Termux) or `PATH`
 (Windows) without touching the user's environment.
 
-Pinned versions live in `vendor/VERSIONS.yaml`:
-
-| Platform | QEMU | Source |
-|---|---|---|
-| Windows x64 | 11.1.0 | weilnetz w64 build |
-| Linux x64 | 10.0.13 | Debian 13 `qemu-utils` |
-| Termux aarch64 | 11.1.4 | Termux `qemu-utils` |
+The version that `setup.bat` downloads on Windows is pinned in
+`vendor/VERSIONS.yaml` (with a SHA-256 that is verified before use). Linux and
+Termux use the distro/package-manager's `qemu-img`.
 
 ## Building from source
 
-Development requires Python ≥ 3.10. The repository uses a local virtual
-environment; nothing is installed system-wide.
+Development requires Python ≥ 3.10 and `qemu-img` on `PATH`. The repository
+uses a local virtual environment; nothing is installed system-wide.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e ".[gui,dev]"
-```
-
-Fetch the platform's QEMU into `vendor/`:
-
-```bash
-# Windows
-powershell -ExecutionPolicy Bypass -File scripts/fetch_qemu_win.ps1
-# Linux (run on the target distribution)
-bash scripts/fetch_qemu_linux.sh
-# Termux archive, cross-built on Linux
-python3 scripts/fetch_qemu_termux.py
 ```
 
 Run the tests and the end-to-end round trip:
@@ -178,28 +183,22 @@ pytest
 python -m disktool selftest
 ```
 
-Build native bundles:
+Build native bundles (GitHub Actions does this automatically on `v*` tags):
 
 ```bash
 # Windows: standalone Nuitka build; -MinGW downloads a MinGW toolchain,
-# -Zip writes dist\VDiskTool-win-x64.zip
+# -Zip writes dist\VDiskTool-win-x64.zip (no QEMU bundled - setup.bat handles it)
 powershell -ExecutionPolicy Bypass -File build/build_win.ps1 -MinGW -Zip
-# Linux: Nuitka standalone + .deb
+# Linux: Nuitka standalone + .deb (Depends: qemu-utils)
 bash build/build_linux.sh
-# Termux: sources + wheels + aarch64 qemu-img
+# Termux: sources + installer (pulls python/qemu-utils on device)
 bash build/build_termux.sh
 ```
 
-The fetch scripts verify what they stage against the pins in
-`vendor/VERSIONS.yaml` (sha256 for Windows and Termux, version check for
-Linux), so a release can never silently drift to a different QEMU build. To
-update QEMU, bump the pin, re-test with `vdisktool selftest`, and record the
-new checksum.
-
 `.github/workflows/release.yml` runs the same three jobs on tags (`v*`) and
-uploads the archives as artifacts. Windows and Linux builds compile Python to
-C with Nuitka (onedir). The Termux artifact ships Python sources because
-Nuitka cross-compilation to Android is not practical.
+publishes a GitHub release with the artifacts. Windows and Linux builds compile
+Python to C with Nuitka (onedir). The Termux artifact ships Python sources
+because Nuitka cross-compilation to Android is not practical.
 
 ## Limitations
 
@@ -213,7 +212,7 @@ Nuitka cross-compilation to Android is not practical.
 
 ## License
 
-VDiskTool is GPL-3.0-or-later; the full text is in `LICENSE`. Bundled QEMU is
-GPL-2.0; bundled Qt/PySide6 is LGPL-3.0; the Termux libraries retain their
-upstream licenses (LGPL, MIT, BSD, Apache-2.0, zlib). See
+VDiskTool is GPL-3.0-or-later; the full text is in `LICENSE`. Qt/PySide6 is
+LGPL-3.0. `qemu-img` is GPL-2.0 and is a separate program you install
+yourself — see [Dependencies](#dependencies). Full notices are in
 `THIRD_PARTY_NOTICES.md` and `LICENSES/`.

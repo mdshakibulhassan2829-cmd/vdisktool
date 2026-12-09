@@ -2,8 +2,9 @@
 <#
   Build a portable Windows bundle with Nuitka (standalone, onedir).
 
-  Output: dist\VDiskTool.dist\  containing VDiskTool.exe, the Python runtime,
-  Qt libraries and vendor\qemu\win-x64 (qemu-img + DLLs).
+  Output: dist\VDiskTool-win-x64.zip  containing VDiskTool.exe, the Python
+  runtime, Qt libraries and the one-time setup script. qemu-img is NOT
+  bundled; users run setup.bat once to download it.
 
   Requirements: Visual Studio Build Tools, or pass -MinGW to let Nuitka fetch
   a MinGW toolchain automatically.
@@ -11,7 +12,8 @@
 param(
     [switch]$Clean,
     [switch]$MinGW,
-    [switch]$Zip
+    [switch]$Zip,
+    [switch]$SkipSelftest
 )
 
 $ErrorActionPreference = "Stop"
@@ -20,9 +22,6 @@ Set-Location $root
 
 $python = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) { throw "create the venv first: python -m venv .venv" }
-
-$qemuImg = Join-Path $root "vendor\qemu\win-x64\bin\qemu-img.exe"
-if (-not (Test-Path $qemuImg)) { throw "run scripts\fetch_qemu_win.ps1 first" }
 
 if ($Clean) { Remove-Item -Recurse -Force (Join-Path $root "dist") -ErrorAction SilentlyContinue }
 
@@ -34,9 +33,6 @@ $nuitkaArgs = @(
     "--standalone",
     "--enable-plugin=pyside6",
     "--include-package=disktool",
-    # qemu-img.exe and its DLLs are ignored by --include-data-dir (they look
-    # like code to Nuitka); --include-raw-dir copies them verbatim.
-    "--include-raw-dir=vendor/qemu/win-x64=vendor/qemu/win-x64",
     "--include-data-file=vendor/VERSIONS.yaml=vendor/VERSIONS.yaml",
     "--include-data-dir=LICENSES=LICENSES",
     "--include-data-file=LICENSE=LICENSE",
@@ -64,8 +60,23 @@ if (-not (Test-Path (Join-Path $dist "VDiskTool.exe"))) {
     if ($found) { $dist = $found.DirectoryName } else { throw "VDiskTool.exe not produced" }
 }
 
+# Copy the one-time setup files into the bundle so end users can install QEMU.
+Copy-Item (Join-Path $root "scripts\setup_qemu_win.ps1") $dist -Force
+Copy-Item (Join-Path $root "scripts\setup_qemu_win.bat") $dist -Force
+Copy-Item (Join-Path $root "scripts\qemu-win-dlls.txt") $dist -Force
+
 Write-Host "`nbuilt: $dist"
-& (Join-Path $dist "VDiskTool.exe") selftest
+
+if (-not $SkipSelftest) {
+    # selftest needs qemu-img; run it only if one is available.
+    $hasQemu = $true
+    try { & (Join-Path $dist "VDiskTool.exe") doctor *> $null } catch { $hasQemu = $false }
+    if ($hasQemu) {
+        & (Join-Path $dist "VDiskTool.exe") selftest
+    } else {
+        Write-Host "warning: qemu-img not installed; skipping selftest (run setup.bat first)"
+    }
+}
 
 if ($Zip) {
     $archive = Join-Path $root "dist\VDiskTool-win-x64.zip"

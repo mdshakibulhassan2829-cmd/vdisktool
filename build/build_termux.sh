@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build the Termux aarch64 archive: Python sources, pure-Python wheels and a
-# bundled aarch64 qemu-img with its shared libraries.
+# Build the Termux aarch64 archive: Python sources and the installer.
+# No qemu-img, no shared libraries, no wheels are bundled: the on-device
+# installer pulls python + qemu-utils + the pure-Python deps from Termux.
 #
-# Cross-builds on any Debian/Ubuntu host (needs dpkg, binutils, python3, pip).
-# The archive installs with `bash install.sh` on the device.
+#   bash build/build_termux.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,23 +16,11 @@ STAGE="$ROOT/dist/termux/$NAME"
 
 echo "== VDiskTool $VERSION :: Termux archive =="
 
-echo "fetching qemu-img for Termux..."
-"$PY" scripts/fetch_qemu_termux.py
-
-echo "downloading pure-Python wheels..."
-rm -rf vendor/wheels
-mkdir -p vendor/wheels
-"$PY" -m pip download --disable-pip-version-check --only-binary=:all: \
-    --dest vendor/wheels textual rich platformdirs
-
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 
 cp -a src "$STAGE/src"
-mkdir -p "$STAGE/vendor/qemu"
-cp -a vendor/qemu/termux-aarch64 "$STAGE/vendor/qemu/termux-aarch64"
 cp -a vendor/VERSIONS.yaml "$STAGE/vendor/VERSIONS.yaml"
-cp -a vendor/wheels "$STAGE/vendor/wheels"
 cp -a LICENSES THIRD_PARTY_NOTICES.md README.md LICENSE "$STAGE/"
 cp -a packaging/termux/install.sh "$STAGE/install.sh"
 chmod 755 "$STAGE/install.sh"
@@ -45,7 +33,7 @@ VDiskTool for Termux (Android aarch64)
 
      mkdir -p ~/apps && tar -xzf VDiskTool-termux-aarch64.tar.gz -C ~/apps
 
-2. Install:
+2. Install (downloads python and qemu-utils from Termux repos):
 
      bash ~/apps/VDiskTool-termux-aarch64/install.sh
 
@@ -54,9 +42,8 @@ VDiskTool for Termux (Android aarch64)
      vdisktool            # TUI
      vdisktool --help     # CLI
 
-The installer pulls Python from Termux and installs the bundled wheels
-offline. If the bundled qemu-img does not run on your device it installs
-qemu-utils automatically.
+Nothing is bundled; the installer uses `pkg install python qemu-utils`
+and `pip install textual rich platformdirs`.
 EOF
 
 mkdir -p "$ROOT/dist"
